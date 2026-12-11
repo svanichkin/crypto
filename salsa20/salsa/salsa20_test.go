@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build (amd64 || arm64 || loong64) && !purego && gc
+//go:build (amd64 || arm64 || loong64 || riscv64) && !purego && gc
 
 package salsa
 
@@ -82,6 +82,29 @@ func TestInPlace(t *testing.T) {
 		XORKeyStream(buf, buf, counter, key)
 		if !bytes.Equal(buf, want) {
 			t.Errorf("n=%d: in-place result differs from the go implementation", n)
+		}
+	}
+}
+
+// TestUnaligned verifies buffers at every offset within a word.
+func TestUnaligned(t *testing.T) {
+	key := &[32]byte{3, 1, 4, 1, 5, 9, 2, 6}
+	counter := &[16]byte{2, 7, 1, 8, 2, 8, 1, 8}
+	for inOff := range 4 {
+		for outOff := range 4 {
+			for _, n := range []int{256, 1000, 4096} {
+				in := make([]byte, n+4)[inOff:][:n]
+				for i := range in {
+					in[i] = byte(i)
+				}
+				out := make([]byte, n+4)[outOff:][:n]
+				want := make([]byte, n)
+				XORKeyStream(out, in, counter, key)
+				genericXORKeyStream(want, in, counter, key)
+				if !bytes.Equal(out, want) {
+					t.Errorf("in+%d out+%d n=%d: assembly and go implementations disagree", inOff, outOff, n)
+				}
+			}
 		}
 	}
 }
